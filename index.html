@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10101b">
+  <meta name="description" content="Красивое колесо удачи — добавь варианты и доверь случайный выбор колесу.">
+  <title>Колесо удачи</title>
+  <script src="https://telegram.org/js/telegram-web-app.js?62"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10101b;
+      --panel: rgba(30, 30, 48, .88);
+      --panel-2: #25253b;
+      --text: #f7f5ff;
+      --muted: #aaa7c4;
+      --line: rgba(255,255,255,.09);
+      --purple: #a78bfa;
+      --pink: #f472b6;
+      --accent: linear-gradient(115deg, #9b7bff 0%, #e879f9 52%, #ff9a8b 100%);
+      --shadow: 0 24px 70px rgba(0,0,0,.32);
+    }
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(124, 92, 250, .25), transparent 34rem),
+        radial-gradient(ellipse at 100% 30%, rgba(236, 72, 153, .15), transparent 29rem),
+        linear-gradient(180deg, #11111d 0%, #151426 55%, #10101b 100%);
+      padding: max(20px, env(safe-area-inset-top)) 16px max(26px, env(safe-area-inset-bottom));
+    }
+    button, textarea { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .app { width: min(100%, 560px); margin: 0 auto; }
+    .topbar { display:flex; align-items:center; gap:12px; margin: 2px 2px 22px; }
+    .brand-mark {
+      width: 46px; height: 46px; flex: 0 0 46px; display:grid; place-items:center;
+      border-radius: 16px; background: var(--accent); color:#24152f; font-size:25px;
+      box-shadow: 0 8px 26px rgba(192,132,252,.25);
+    }
+    .brand-copy { min-width:0; }
+    .eyebrow { color:#c4b5fd; font-size:10px; letter-spacing:.19em; font-weight:800; text-transform:uppercase; }
+    h1 { margin:2px 0 0; font-size:23px; line-height:1.15; letter-spacing:-.04em; }
+    .intro { margin:0 2px 19px; color:var(--muted); font-size:14px; line-height:1.5; }
+    .panel {
+      border:1px solid var(--line); background:var(--panel); border-radius:26px;
+      box-shadow:var(--shadow); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    }
+    .wheel-panel { padding:18px 14px 18px; overflow:hidden; position:relative; }
+    .section-top { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:0 5px; }
+    .section-title { font-size:15px; font-weight:750; letter-spacing:-.02em; }
+    .tiny-label { font-size:11px; color:var(--muted); }
+    .wheel-stage { width:min(100%, 390px); aspect-ratio:1; position:relative; margin:20px auto 13px; display:grid; place-items:center; }
+    .wheel-glow {
+      position:absolute; inset:8%; border-radius:50%;
+      background:conic-gradient(from 25deg, rgba(167,139,250,.27), rgba(244,114,182,.18), rgba(251,191,36,.12), rgba(167,139,250,.27));
+      filter: blur(24px); transform:scale(1.04);
+    }
+    #wheel {
+      display:block; width:100%; height:100%; position:relative; z-index:1;
+      filter: drop-shadow(0 13px 20px rgba(0,0,0,.34));
+      transform:rotate(0deg); transform-origin:50% 50%;
+      will-change:transform;
+    }
+    .pointer {
+      position:absolute; z-index:4; top:0; left:50%; transform:translateX(-50%);
+      width:0; height:0; border-left:16px solid transparent; border-right:16px solid transparent;
+      border-top:31px solid #fff; filter: drop-shadow(0 4px 5px rgba(0,0,0,.35));
+    }
+    .pointer::after {
+      content:""; position:absolute; left:-6px; top:-29px; width:12px; height:12px;
+      border-radius:50%; background:#fff; box-shadow:0 0 0 4px rgba(255,255,255,.22);
+    }
+    .hub {
+      position:absolute; z-index:3; width:19%; aspect-ratio:1; border-radius:50%;
+      display:grid; place-items:center; background:linear-gradient(145deg,#fff,#e7dcff);
+      color:#7650d9; font-size:clamp(23px,6vw,34px); border:5px solid rgba(255,255,255,.8);
+      box-shadow:0 4px 22px rgba(0,0,0,.28), inset 0 1px 5px rgba(255,255,255,.8);
+    }
+    .spin-button {
+      display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:58px;
+      border:0; border-radius:18px; color:#24152f; font-size:16px; font-weight:850; letter-spacing:-.02em;
+      background:var(--accent); box-shadow:0 9px 24px rgba(192,132,252,.22); cursor:pointer;
+      transition:transform .16s ease, filter .16s ease, opacity .16s ease;
+    }
+    .spin-button:active { transform:scale(.985); filter:brightness(.97); }
+    .spin-button:disabled { opacity:.48; cursor:not-allowed; box-shadow:none; }
+    .spin-icon { font-size:20px; }
+    .result {
+      display:none; margin-top:14px; border:1px solid rgba(196,181,253,.24);
+      background:linear-gradient(110deg,rgba(139,92,246,.18),rgba(236,72,153,.12));
+      border-radius:18px; padding:13px 15px; text-align:center; animation:pop .28s ease both;
+    }
+    .result.show { display:block; }
+    .result-label { color:#c4b5fd; font-size:10px; letter-spacing:.18em; font-weight:850; text-transform:uppercase; }
+    .result-value { margin-top:4px; font-size:23px; font-weight:850; letter-spacing:-.035em; overflow-wrap:anywhere; }
+    @keyframes pop { from { opacity:0; transform:translateY(7px) scale(.98); } to { opacity:1; transform:none; } }
+    .options-panel { margin-top:16px; padding:19px; }
+    .options-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:13px; }
+    .count {
+      padding:5px 9px; border-radius:999px; background:rgba(167,139,250,.14); color:#d5c7ff;
+      font-size:11px; font-weight:750; white-space:nowrap;
+    }
+    .field-label { display:block; margin:0 0 8px 2px; color:#d8d5e8; font-size:12px; font-weight:700; }
+    textarea {
+      display:block; width:100%; min-height:100px; resize:vertical; outline:none;
+      border:1px solid rgba(255,255,255,.1); border-radius:16px; background:rgba(10,10,20,.48);
+      color:var(--text); padding:14px 14px; font-size:14px; line-height:1.55;
+      transition:border-color .15s ease, box-shadow .15s ease;
+    }
+    textarea:focus { border-color:rgba(167,139,250,.7); box-shadow:0 0 0 3px rgba(167,139,250,.12); }
+    textarea::placeholder { color:#77738e; }
+    .field-hint { color:#89859f; font-size:11px; margin:7px 2px 12px; }
+    .add-button {
+      min-height:46px; border:1px solid rgba(196,181,253,.23); border-radius:14px;
+      padding:0 16px; color:#e7ddff; background:rgba(139,92,246,.16); font-size:13px; font-weight:800; cursor:pointer;
+    }
+    .add-button:active, .secondary-button:active { transform:scale(.985); }
+    .options-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:15px; }
+    .chip {
+      display:inline-flex; align-items:center; gap:8px; max-width:100%; padding:8px 10px 8px 12px;
+      border-radius:999px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.055);
+      color:#f0edff; font-size:12px; line-height:1.2;
+    }
+    .chip-text { overflow-wrap:anywhere; }
+    .remove-chip {
+      flex:0 0 19px; width:19px; height:19px; border:0; border-radius:50%; cursor:pointer;
+      color:#cbc5df; background:rgba(255,255,255,.1); font-size:14px; line-height:1; padding:0;
+    }
+    .empty-note { color:#8f8aa7; font-size:12px; padding:8px 2px; }
+    .actions { display:grid; grid-template-columns:1fr auto; gap:9px; margin-top:17px; }
+    .share-button {
+      display:flex; justify-content:center; align-items:center; gap:9px; min-height:49px; padding:0 14px;
+      border:1px solid rgba(255,255,255,.13); border-radius:15px; background:rgba(255,255,255,.075);
+      color:#f6f2ff; font-size:13px; font-weight:800; cursor:pointer;
+    }
+    .clear-button {
+      min-height:49px; padding:0 14px; border:1px solid rgba(255,255,255,.08); border-radius:15px;
+      background:transparent; color:#aaa5c1; font-size:12px; font-weight:700; cursor:pointer;
+    }
+    .footer-note { text-align:center; color:#77738c; font-size:10px; margin:16px 10px 0; line-height:1.5; }
+    .toast {
+      position:fixed; z-index:20; left:50%; bottom:max(22px,env(safe-area-inset-bottom));
+      transform:translate(-50%,18px); opacity:0; pointer-events:none; padding:11px 16px;
+      max-width:calc(100vw - 32px); border:1px solid rgba(255,255,255,.13); border-radius:13px;
+      color:#fff; background:#29263d; box-shadow:0 10px 28px rgba(0,0,0,.35); font-size:12px; text-align:center;
+      transition:opacity .2s ease, transform .2s ease;
+    }
+    .toast.visible { opacity:1; transform:translate(-50%,0); }
+    @media (min-width:520px) {
+      body { padding-top:34px; }
+      .wheel-panel { padding:22px 22px 20px; }
+      .options-panel { padding:22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">✦</div>
+      <div class="brand-copy">
+        <div class="eyebrow">случай решит за тебя</div>
+        <h1>Колесо удачи</h1>
+      </div>
+    </header>
+    <p class="intro">Добавь свои варианты, нажми на кнопку и узнай, что выпадет. Никаких долгих раздумий — только удача ✨</p>
+
+    <section class="panel wheel-panel" aria-label="Колесо случайного выбора">
+      <div class="section-top">
+        <div class="section-title">Твоё колесо</div>
+        <div class="tiny-label" id="wheelStatus">Готово к запуску</div>
+      </div>
+      <div class="wheel-stage">
+        <div class="wheel-glow" aria-hidden="true"></div>
+        <canvas id="wheel" width="800" height="800" aria-label="Колесо с вариантами"></canvas>
+        <div class="pointer" aria-hidden="true"></div>
+        <div class="hub" aria-hidden="true">✦</div>
+      </div>
+      <button class="spin-button" id="spinButton" type="button">
+        <span class="spin-icon">✧</span><span>КРУТИТЬ КОЛЕСО</span>
+      </button>
+      <div class="result" id="result" role="status" aria-live="polite">
+        <div class="result-label">Выпало!</div>
+        <div class="result-value" id="resultValue"></div>
+      </div>
+    </section>
+
+    <section class="panel options-panel" aria-label="Настройка вариантов">
+      <div class="options-heading">
+        <div class="section-title">Твои варианты</div>
+        <div class="count" id="countBadge">6 вариантов</div>
+      </div>
+      <label class="field-label" for="optionsInput">Добавь слова или фразы</label>
+      <textarea id="optionsInput" placeholder="Например:\nПицца\nСуши\nПрогулка в парке" spellcheck="false"></textarea>
+      <div class="field-hint">Каждый вариант — с новой строки. Можно добавить сразу несколько.</div>
+      <button class="add-button" id="addButton" type="button">＋ Добавить варианты</button>
+      <div class="options-list" id="optionsList"></div>
+      <div class="actions">
+        <button class="share-button" id="shareButton" type="button"><span>↗</span> Поделиться колесом</button>
+        <button class="clear-button" id="clearButton" type="button">Очистить</button>
+      </div>
+    </section>
+    <p class="footer-note">Твои варианты сохраняются на этом устройстве. Ссылка на колесо содержит его текущий список.</p>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // После создания бота впиши сюда его username БЕЗ символа @.
+    // Пример: const BOT_USERNAME = "my_lucky_wheel_bot";
+    const BOT_USERNAME = "";
+    const STORAGE_KEY = "lucky-wheel-options-v1";
+    const DEFAULT_OPTIONS = ["Пицца", "Суши", "Паста", "Бургеры", "Тако", "Салат"];
+    const COLORS = ["#8B5CF6", "#EC4899", "#F59E0B", "#10B981", "#38BDF8", "#F97316", "#6366F1", "#D946EF", "#14B8A6", "#E879F9"];
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        tg.setHeaderColor("#10101b");
+        tg.setBackgroundColor("#10101b");
+      } catch (_) { /* Browser preview: Telegram-only methods are optional. */ }
+    }
+
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const input = document.getElementById("optionsInput");
+    const list = document.getElementById("optionsList");
+    const countBadge = document.getElementById("countBadge");
+    const spinButton = document.getElementById("spinButton");
+    const shareButton = document.getElementById("shareButton");
+    const resultBox = document.getElementById("result");
+    const resultValue = document.getElementById("resultValue");
+    const wheelStatus = document.getElementById("wheelStatus");
+    const toast = document.getElementById("toast");
+
+    let rotation = 0;
+    let spinning = false;
+    let toastTimer = null;
+    let options = loadInitialOptions();
+
+    function encodePayload(items) {
+      const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, items }));
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+
+    function decodePayload(payload) {
+      try {
+        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+        const binary = atob(padded);
+        const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+        const parsed = JSON.parse(new TextDecoder().decode(bytes));
+        if (parsed && parsed.v === 1 && Array.isArray(parsed.items)) {
+          return parsed.items.filter(item => typeof item === "string").map(item => item.trim()).filter(Boolean).slice(0, 100);
+        }
+      } catch (_) { /* Ignore malformed shared links and load local data. */ }
+      return null;
+    }
+
+    function loadInitialOptions() {
+      const params = new URLSearchParams(window.location.search);
+      const hashMatch = window.location.hash.match(/(?:^#|&)wheel=([^&]+)/);
+      const hashPayload = hashMatch ? decodeURIComponent(hashMatch[1]) : null;
+      const startParam = params.get("tgWebAppStartParam") || params.get("startapp") || (tg && tg.initDataUnsafe ? tg.initDataUnsafe.start_param : null);
+      const linked = (startParam && decodePayload(startParam)) || (hashPayload && decodePayload(hashPayload));
+      if (linked && linked.length) return linked;
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (Array.isArray(saved) && saved.every(item => typeof item === "string")) return saved.filter(Boolean).slice(0, 100);
+      } catch (_) { /* Storage can be unavailable in private browsing. */ }
+      return DEFAULT_OPTIONS.slice();
+    }
+
+    function saveOptions() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(options)); } catch (_) { /* The wheel still works without storage. */ }
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("visible"), 2400);
+    }
+
+    function randomIndex(max) {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const range = 0x100000000;
+        const limit = range - (range % max);
+        const value = new Uint32Array(1);
+        let number;
+        do { window.crypto.getRandomValues(value); number = value[0]; } while (number >= limit);
+        return number % max;
+      }
+      return Math.floor(Math.random() * max);
+    }
+
+    function drawWheel() {
+      const size = canvas.width;
+      const center = size / 2;
+      const radius = 378;
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.translate(center, center);
+      if (!options.length) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#34314d";
+        ctx.fill();
+        ctx.setLineDash([12, 12]);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#e8e2ff";
+        ctx.font = "700 34px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Добавь варианты", 0, 12);
+      } else {
+        const slice = Math.PI * 2 / options.length;
+        options.forEach((item, index) => {
+          const start = -Math.PI / 2 + index * slice;
+          const end = start + slice;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, radius, start, end);
+          ctx.closePath();
+          ctx.fillStyle = COLORS[index % COLORS.length];
+          ctx.fill();
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = "rgba(255,255,255,.82)";
+          ctx.stroke();
+
+          ctx.save();
+          const middle = start + slice / 2;
+          ctx.rotate(middle);
+          ctx.translate(0, -radius * .63);
+          if (Math.cos(middle) < 0) ctx.rotate(Math.PI);
+          const fontSize = Math.max(15, Math.min(31, 520 / options.length));
+          ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#fff";
+          ctx.shadowColor = "rgba(0,0,0,.25)";
+          ctx.shadowBlur = 4;
+          ctx.fillText(item, 0, 0, radius * .53);
+          ctx.restore();
+        });
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.lineWidth = 11;
+        ctx.strokeStyle = "rgba(255,255,255,.94)";
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function renderOptions() {
+      list.replaceChildren();
+      countBadge.textContent = `${options.length} ${plural(options.length)}`;
+      if (!options.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-note";
+        empty.textContent = "Пока пусто. Добавь хотя бы один вариант выше.";
+        list.appendChild(empty);
+      } else {
+        options.forEach((item, index) => {
+          const chip = document.createElement("div");
+          chip.className = "chip";
+          const text = document.createElement("span");
+          text.className = "chip-text";
+          text.textContent = item;
+          const remove = document.createElement("button");
+          remove.className = "remove-chip";
+          remove.type = "button";
+          remove.setAttribute("aria-label", `Удалить вариант ${item}`);
+          remove.textContent = "×";
+          remove.addEventListener("click", () => {
+            if (spinning) return;
+            options.splice(index, 1);
+            afterOptionsChange();
+          });
+          chip.append(text, remove);
+          list.appendChild(chip);
+        });
+      }
+      spinButton.disabled = options.length === 0 || spinning;
+      drawWheel();
+    }
+
+    function plural(number) {
+      const mod10 = number % 10, mod100 = number % 100;
+      if (mod10 === 1 && mod100 !== 11) return "вариант";
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "варианта";
+      return "вариантов";
+    }
+
+    function afterOptionsChange() {
+      saveOptions();
+      rotation = 0;
+      canvas.style.transition = "none";
+      canvas.style.transform = "rotate(0deg)";
+      resultBox.classList.remove("show");
+      wheelStatus.textContent = "Готово к запуску";
+      renderOptions();
+    }
+
+    function addOptions() {
+      if (spinning) return;
+      const incoming = input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+      if (!incoming.length) {
+        showToast("Напиши варианты — каждый с новой строки");
+        input.focus();
+        return;
+      }
+      options = options.concat(incoming).slice(0, 100);
+      input.value = "";
+      afterOptionsChange();
+      showToast(`Добавлено: ${incoming.length}`);
+    }
+
+    function spin() {
+      if (spinning || options.length === 0) return;
+      const winnerIndex = randomIndex(options.length);
+      const sliceDegrees = 360 / options.length;
+      const centerOffset = (winnerIndex + .5) * sliceDegrees;
+      const current = ((rotation % 360) + 360) % 360;
+      const delta = ((-centerOffset - current) % 360 + 360) % 360;
+      rotation += 360 * 6 + delta;
+      spinning = true;
+      spinButton.disabled = true;
+      wheelStatus.textContent = "Колесо вращается…";
+      resultBox.classList.remove("show");
+      canvas.style.transition = "none";
+      canvas.style.transform = `rotate(${((rotation - 360 * 6 - delta) % 360)}deg)`;
+      void canvas.offsetWidth;
+      canvas.style.transition = "transform 5.2s cubic-bezier(.10,.78,.12,1)";
+      canvas.style.transform = `rotate(${rotation}deg)`;
+      if (tg && tg.HapticFeedback) {
+        try { tg.HapticFeedback.impactOccurred("light"); } catch (_) {}
+      }
+      setTimeout(() => {
+        spinning = false;
+        spinButton.disabled = options.length === 0;
+        wheelStatus.textContent = "Результат готов";
+        resultValue.textContent = options[winnerIndex];
+        resultBox.classList.add("show");
+        if (tg && tg.HapticFeedback) {
+          try { tg.HapticFeedback.notificationOccurred("success"); } catch (_) {}
+        }
+      }, 5300);
+    }
+
+    function buildShareLink() {
+      const payload = encodePayload(options);
+      // Main Mini App deep links carry the selected wheel in startapp.
+      // For a large payload, use the normal HTTPS app URL with the same data in its fragment.
+      if (BOT_USERNAME && payload.length <= 480) {
+        return `https://t.me/${BOT_USERNAME}?startapp=${payload}`;
+      }
+      return `${window.location.origin}${window.location.pathname}#wheel=${encodeURIComponent(payload)}`;
+    }
+
+    async function shareWheel() {
+      if (!options.length) {
+        showToast("Сначала добавь варианты в колесо");
+        return;
+      }
+      const link = buildShareLink();
+      const text = "🎡 Моё колесо удачи — открой и крути!";
+      const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+      if (tg && typeof tg.openTelegramLink === "function") {
+        try {
+          tg.openTelegramLink(telegramShareUrl);
+          return;
+        } catch (_) { /* Fall through to the native share sheet. */ }
+      }
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "Колесо удачи", text, url: link });
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast("Ссылка на заполненное колесо скопирована");
+      } catch (_) {
+        const temporary = document.createElement("textarea");
+        temporary.value = link;
+        document.body.appendChild(temporary);
+        temporary.select();
+        try { document.execCommand("copy"); showToast("Ссылка скопирована"); }
+        catch (_) { showToast("Не удалось скопировать ссылку — попробуй ещё раз"); }
+        temporary.remove();
+      }
+    }
+
+    document.getElementById("addButton").addEventListener("click", addOptions);
+    spinButton.addEventListener("click", spin);
+    shareButton.addEventListener("click", shareWheel);
+    document.getElementById("clearButton").addEventListener("click", () => {
+      if (spinning) return;
+      options = [];
+      afterOptionsChange();
+      showToast("Колесо очищено");
+    });
+
+    renderOptions();
+  </script>
+</body>
+</html>
