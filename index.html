@@ -213,8 +213,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
-    
-    // Пример:
+    // После создания бота впиши сюда его username БЕЗ символа @.
+    // Пример: const BOT_USERNAME = "my_lucky_wheel_bot";
     const BOT_USERNAME = "my_lucky_wheel_bot";
     const STORAGE_KEY = "lucky-wheel-options-v1";
     const DEFAULT_OPTIONS = ["Пицца", "Суши", "Паста", "Бургеры", "Тако", "Салат"];
@@ -343,17 +343,22 @@
 
           ctx.save();
           const middle = start + slice / 2;
+          // Put the label on the bisector of THIS slice. The old code used
+          // translate(0, -r) after rotate(middle), shifting labels by 90 degrees.
           ctx.rotate(middle);
-          ctx.translate(0, -radius * .63);
+          ctx.translate(radius * .61, 0);
+          // Keep text upright on the left half of the wheel.
           if (Math.cos(middle) < 0) ctx.rotate(Math.PI);
-          const fontSize = Math.max(15, Math.min(31, 520 / options.length));
+          const chord = 2 * radius * .61 * Math.sin(Math.min(Math.PI, slice) / 2);
+          const fontSize = Math.max(10, Math.min(27, chord * .30, 520 / options.length));
           ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#fff";
-          ctx.shadowColor = "rgba(0,0,0,.25)";
+          ctx.shadowColor = "rgba(0,0,0,.32)";
           ctx.shadowBlur = 4;
-          ctx.fillText(item, 0, 0, radius * .53);
+          // Constrain long labels so they stay inside the colored segment.
+          ctx.fillText(item, 0, 0, radius * .55);
           ctx.restore();
         });
         ctx.beginPath();
@@ -433,32 +438,54 @@
       if (spinning || options.length === 0) return;
       const winnerIndex = randomIndex(options.length);
       const sliceDegrees = 360 / options.length;
-      const centerOffset = (winnerIndex + .5) * sliceDegrees;
-      const current = ((rotation % 360) + 360) % 360;
-      const delta = ((-centerOffset - current) % 360 + 360) % 360;
-      rotation += 360 * 6 + delta;
+      // Each slice starts at -90deg. Its center must finish directly under
+      // the fixed pointer at -90deg, so the wheel rotation is -(i + .5)*slice.
+      const targetAngle = ((-(winnerIndex + .5) * sliceDegrees) % 360 + 360) % 360;
+      const currentAngle = ((rotation % 360) + 360) % 360;
+      const delta = (targetAngle - currentAngle + 360) % 360;
+      const startRotation = rotation;
+      const endRotation = startRotation + 360 * 6 + delta;
       spinning = true;
       spinButton.disabled = true;
       wheelStatus.textContent = "Колесо вращается…";
       resultBox.classList.remove("show");
       canvas.style.transition = "none";
-      canvas.style.transform = `rotate(${((rotation - 360 * 6 - delta) % 360)}deg)`;
+      canvas.style.transform = `rotate(${startRotation}deg)`;
       void canvas.offsetWidth;
       canvas.style.transition = "transform 5.2s cubic-bezier(.10,.78,.12,1)";
-      canvas.style.transform = `rotate(${rotation}deg)`;
+      rotation = endRotation;
+      canvas.style.transform = `rotate(${endRotation}deg)`;
       if (tg && tg.HapticFeedback) {
         try { tg.HapticFeedback.impactOccurred("light"); } catch (_) {}
       }
-      setTimeout(() => {
+      const finish = () => {
+        if (!spinning) return;
         spinning = false;
         spinButton.disabled = options.length === 0;
         wheelStatus.textContent = "Результат готов";
-        resultValue.textContent = options[winnerIndex];
+        // Determine the result from the actual final angle under the pointer,
+        // rather than trusting a separate visual/random calculation.
+        const pointerLocalAngle = ((-90 - (endRotation % 360)) % 360 + 360) % 360;
+        const offsetFromFirstSlice = (pointerLocalAngle + 90) % 360;
+        const landedIndex = Math.min(options.length - 1, Math.floor(offsetFromFirstSlice / sliceDegrees));
+        resultValue.textContent = options[landedIndex];
         resultBox.classList.add("show");
         if (tg && tg.HapticFeedback) {
           try { tg.HapticFeedback.notificationOccurred("success"); } catch (_) {}
         }
-      }, 5300);
+      };
+      // transitionend is more reliable than a guessed timeout on slower phones.
+      const onEnd = (event) => {
+        if (event.propertyName !== "transform") return;
+        canvas.removeEventListener("transitionend", onEnd);
+        finish();
+      };
+      canvas.addEventListener("transitionend", onEnd);
+      // Fallback for browsers that do not emit transitionend.
+      setTimeout(() => {
+        canvas.removeEventListener("transitionend", onEnd);
+        finish();
+      }, 5600);
     }
 
     function buildShareLink() {
@@ -521,3 +548,4 @@
   </script>
 </body>
 </html>
+
